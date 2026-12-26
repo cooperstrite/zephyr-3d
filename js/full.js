@@ -2,6 +2,7 @@
 // s is metres from the start of the line; inside a tile it is metres from the tile's own start. Every tile has its own map origin, and the picture is centred on "base", which follows the train.
 import * as THREE from 'three';
 import { SOUTH } from './line.js';
+import { LITE, fuse } from './lite.js';
 const TL = 5000, NR = 56, NC = 401, MG = 19.53125, FOLD = 61440, LEVELS = [8, 20, 45, 100, 220, 480, 1000, 2000, 3700];
 const bytes = b => { const t = atob(b), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a.buffer; }, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // one tile turned round for the southbound train: s runs the other way, and left and right change places
@@ -49,7 +50,7 @@ export function wholeLine(W, STYLE, F) {
   // ---- building, a few milliseconds at a time ----
   const slot = () => slots.find(s => !s.used) || (() => { const U = { ...K.U, ...Object.fromEntries(['strata', 'arid', 'woods', 'fall', 'leafy', 'gain', 'aMap', 'aNor'].map(k => [k, { value: K.U[k].value }])), water: { value: K.U.water.value.clone() }, tint: { value: K.U.tint.value.clone() }, cMap: { value: null }, wMap: { value: null }, oMap: { value: null }, uLen: { value: new THREE.Vector2(TL + 2 * MG, 3600) } }, s = { U, ground: K.mkGround(U), shrub: K.plants('shrub', U), rocks: K.plants('rocks', U), used: false, group: new THREE.Group() }; s.w = { groundM: s.ground, map: null }; s.roads = K.roads(s.w, s.group); slots.push(s); return s; })();
   function* build(i, c, w) { const s = slot(), D = describe(i, c, w), G = s.group; s.used = true; s.D = D; s.i = i; s.U.cMap.value = c; s.U.wMap.value = w; dressU(s.U, D.q.u); s.w.map = D.map; G.visible = shown(i); G.position.set(D.O.x - base.x, 0, base.y - D.O.y); yield; if (!L.rush) for (const t of [c, w]) { W.renderer?.initTexture(t); yield 1; }
-    const g = K.gen('line', D, s); let r; do { r = g.next(); yield; } while (!r.done); s.U.oMap.value = D.shade; if (!L.rush) { W.renderer?.initTexture(D.shade); yield 1; } yield* s.roads.gen(D); const roadParts = [...G.children]; for (const o of roadParts) G.remove(o); for (const x of s.roads.xs) { x.T0 = x.T.clone(); x.s += D.s0; }
+    const g = K.gen('line', D, s); let r; do { r = g.next(); yield; } while (!r.done); s.U.oMap.value = D.shade; if (!L.rush) { W.renderer?.initTexture(D.shade); yield 1; } yield* s.roads.gen(D); let roadParts = [...G.children]; for (const o of roadParts) G.remove(o); if (LITE) roadParts = yield* fuse(roadParts, new Set(s.roads.xs.flatMap(x => x.arms.map(a => a[0])))); for (const x of s.roads.xs) { x.T0 = x.T.clone(); x.s += D.s0; }
     // seen or not is decided once for the whole tile
     const m = D.map.track(TL / 2), ball = new THREE.Sphere(new THREE.Vector3(m.x, 0, m.z), 5200), ready = o => o.traverse(e => { if (e.isInstancedMesh) { e.boundingSphere = ball; e.frustumCulled = true; } else if (e.isMesh && e.parent === null && e.matrix.equals(ID) && !e.position.lengthSq()) { e.geometry.boundingSphere = ball; e.frustumCulled = true; } });
     s.boxes = D.boxes; s.parts = [...r.value, ...roadParts]; s.parts.forEach(ready); if (!G.parent) K.slide.add(G); for (const o of s.parts) { G.add(o); if (!L.rush) yield 1; } live.set(i, s); refresh(); return s; }
